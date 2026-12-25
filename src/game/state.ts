@@ -319,6 +319,38 @@ export function createGame(difficulty: Difficulty = 'normal', opts: GameOptions 
   };
 }
 
+/**
+ * Lost a boss fight (out of lives, or bitten by the Farmer)? Try again from the start of the
+ * boss fight instead of the start of the level: every key is still found, lives are full again,
+ * and the clock and stats carry on (so a best time still counts the whole level).
+ */
+export function retryBoss(old: GameState, opts: GameOptions = {}): GameState {
+  const s = createGame(old.difficulty, { ...opts, level: old.level.id, skipIntro: true });
+  for (const k of s.keys) { k.taken = true; s.held.add(k.color); s.unlocked.add(k.color); }
+  s.time = old.time;
+  s.timesSpotted = old.timesSpotted;
+  s.timesCaught = old.timesCaught;
+  s.alarms = old.alarms;
+  s.secrets = new Set(old.secrets);
+  s.happy = old.happy;
+  s.mudDashes = old.mudDashes;
+  s.feastCd = old.feastCd;
+  s.carts = [];
+  s.player.floor = old.player.floor;
+  s.player.pos = { ...bossDef(s).entry };
+  s.player.facing = Math.PI / 2;
+  s.checkpoint = { floor: s.player.floor, x: s.player.pos.x, y: s.player.pos.y };
+  s.status = 'bossIntro';
+  s.boss = makeBoss(s);
+  s.shots = [];
+  return s;
+}
+
+/** True when the game just ended in a boss fight (so "Try again" can start at the boss). */
+export function lostToBoss(state: GameState) {
+  return state.status === 'gameover' && !!state.boss;
+}
+
 // ---------------------------------------------------------------- movement
 
 /** Does a circle at (x, y) overlap any tile that is not walkable? */

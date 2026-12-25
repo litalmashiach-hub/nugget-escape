@@ -508,6 +508,50 @@ test('Level 3: out on the country road the Farmer comes after the nugget on his 
   await expect(page.locator('#screen-over')).toBeVisible({ timeout: 8000 });
   await expect(page.locator('#over-text')).toContainText('CHOMP');
   expect(await page.evaluate(() => (window as any).__nugget.state.lives)).toBe(3);
+  // trying again starts back at the Farmer on the road, not locked in the pen
+  await expect(page.locator('#btn-retry')).toHaveText('Fight the Farmer again');
+  await expect(page.locator('#btn-retry-level')).toBeVisible();
+  await page.locator('#btn-retry').click();
+  await expect(page.locator('#screen-over')).toBeHidden();
+  await expect(page.locator('#boss-hud')).toBeVisible();
+  const back = await page.evaluate(() => { const s = (window as any).__nugget.state; return { status: s.status, phase: s.boss.phase, keys: s.held.size, bitten: s.bitten }; });
+  expect(back).toEqual({ status: 'boss', phase: 1, keys: 8, bitten: false });
+  expect(errors).toEqual([]);
+});
+
+test('out of lives against Uncle Gus: try again from the boss, or start the level over', async ({ page }) => {
+  const errors = await open(page, '?autostart&nofamily&seed=1');
+  await page.waitForFunction(() => (window as any).__nugget.state.status === 'playing');
+  await page.evaluate(() => (window as any).__nugget.toFrontDoor());
+  await page.evaluate(() => (window as any).__nugget.skipCutscene());
+  await page.waitForFunction(() => (window as any).__nugget.state.status === 'boss');
+  // one hit left, then a belly slam lands on the nugget
+  await page.evaluate(() => {
+    const s = (window as any).__nugget.state;
+    s.lives = 1; s.player.invuln = 0;
+    s.boss.mode = 'jump'; s.boss.jump = 0.99; s.boss.timer = 0.01; s.boss.jumpFrom = { ...s.player.pos }; s.boss.target = { ...s.player.pos };
+    s.boss.pos = { ...s.player.pos };
+  });
+  await expect(page.locator('#screen-over')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('#btn-retry')).toHaveText('Fight Uncle Gus again');
+  await page.locator('#btn-retry').click();
+  await page.waitForFunction(() => (window as any).__nugget.state.status === 'boss');
+  const s1 = await page.evaluate(() => { const s = (window as any).__nugget.state; return { lives: s.lives, full: s.settings.lives, hp: s.boss.hp, max: s.boss.maxHp, gold: s.unlocked.has('gold') }; });
+  expect(s1.lives).toBe(s1.full);
+  expect(s1.hp).toBe(s1.max);
+  expect(s1.gold).toBe(true);
+  // lose again and pick "Start the level over": back to the start with no keys
+  await page.evaluate(() => {
+    const s = (window as any).__nugget.state;
+    s.lives = 1; s.player.invuln = 0;
+    s.boss.mode = 'jump'; s.boss.jump = 0.99; s.boss.timer = 0.01; s.boss.jumpFrom = { ...s.player.pos }; s.boss.target = { ...s.player.pos };
+    s.boss.pos = { ...s.player.pos };
+  });
+  await expect(page.locator('#screen-over')).toBeVisible({ timeout: 8000 });
+  await page.locator('#btn-retry-level').click();
+  await page.waitForFunction(() => (window as any).__nugget.state.status !== 'gameover');
+  const s2 = await page.evaluate(() => { const s = (window as any).__nugget.state; return { boss: s.boss, keys: s.held.size }; });
+  expect(s2).toEqual({ boss: null, keys: 0 });
   expect(errors).toEqual([]);
 });
 

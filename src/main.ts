@@ -1,5 +1,5 @@
 import './style.css';
-import { createGame, currentObjective, update, startFeast, type GameEvent, type GameOptions, type GameState } from './game/state';
+import { createGame, retryBoss, lostToBoss, currentObjective, update, startFeast, type GameEvent, type GameOptions, type GameState } from './game/state';
 import { botInput } from './game/bot';
 import { beginBossFight, makeBoss, bossDef, ENTRY, MANAGER, FARMER, WIGGLES } from './game/boss';
 import { SECRETS, secretsFor } from './game/secrets';
@@ -303,6 +303,25 @@ async function boot() {
     else hud.toast(afterCutscene ? `Run! Find the ${keyHtml} first.` : `Hop off the plate and find the ${keyHtml}!`, '', 3200);
   }
 
+  /** Lost the boss fight: back to the start of the fight (every key still found), lives full again. */
+  function retryFromBoss() {
+    cancelNext();
+    sound.unlock();
+    sound.click();
+    setBossUi(false);
+    state = retryBoss(state, opts);
+    scene.prepare(state);
+    scene.reset();
+    scene.snapCamera();
+    hud.reset();
+    controls.clear();
+    acc = 0;
+    alertCooldown.clear();
+    show(null);
+    sound.startMusic();
+    startBoss();
+  }
+
   function toMenu() {
     cancelNext();
     mode = 'menu';
@@ -401,7 +420,8 @@ async function boot() {
   $('btn-restart').addEventListener('click', restart);
   $('btn-menu').addEventListener('click', toMenu);
   $('btn-again').addEventListener('click', restart);
-  $('btn-retry').addEventListener('click', restart);
+  $('btn-retry').addEventListener('click', () => (lostToBoss(state) ? retryFromBoss() : start()));
+  $('btn-retry-level').addEventListener('click', restart);
   $('btn-win-menu').addEventListener('click', toMenu);
   $('btn-next').addEventListener('click', playNext);
   $('btn-over-menu').addEventListener('click', toMenu);
@@ -755,8 +775,13 @@ async function boot() {
           : state.level.shelf
           ? `${state.caughtBy ?? 'The staff'} put you back on the shelf for good. Hide under the fruit stands and shopping carts!`
           : `${state.caughtBy ?? 'The family'} caught you one time too many. Try sneaking and hiding under furniture!`;
+        // lost to a boss: try again from the start of the boss fight, not the start of the level
+        const atBoss = lostToBoss(state);
+        $('btn-retry').textContent = atBoss ? `Fight ${bossDef(state).the} again` : 'Try again';
+        $('btn-retry-level').hidden = !atBoss;
         $('touch').hidden = true;
         show('screen-over');
+        $('btn-retry').focus({ preventScroll: true });
         break;
       }
     }
@@ -896,6 +921,7 @@ async function boot() {
       state.player.pos = { x: 26.5, y: 11.5 };
       scene.snapCamera();
     },
+    retryFromBoss,
     toMenu,
   };
 
